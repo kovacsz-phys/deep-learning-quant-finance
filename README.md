@@ -1,0 +1,334 @@
+# Deep Learning in Quantitative Finance
+
+A Python-based research and engineering project exploring neural networks and deep learning techniques for quantitative finance, derivative pricing, financial modelling, and computational methods.
+
+The project combines mathematical finance, numerical methods, machine learning, and software engineering. Its initial focus is on learning analytical option-pricing functions using TensorFlow, with an emphasis on accuracy, financial constraints, reproducibility, and computational efficiency.
+
+**Repository:** [kovacsz-phys/deep-learning-quant-finance](https://github.com/kovacsz-phys/deep-learning-quant-finance)
+
+---
+
+## Project Objectives
+
+The main objectives are:
+
+- Develop neural-network approximations of financial pricing models.
+- Investigate how financial theory and no-arbitrage constraints can be incorporated into machine-learning architectures.
+- Compare neural-network predictions against established analytical and numerical pricing methods.
+- Explore deep learning applications in stochastic volatility, volatility surfaces, and financial time series.
+- Evaluate computational performance and the potential for accelerated inference.
+- Build reusable, tested Python components suitable for further research and integration with quantitative-finance software.
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Language | Python |
+| Deep learning | TensorFlow / Keras |
+| Numerical computing | NumPy |
+| Scientific computing | SciPy |
+| Data processing | pandas |
+| Machine learning utilities | scikit-learn |
+| Visualization | Matplotlib |
+| Testing | pytest |
+| Development environment | Python virtual environment |
+| Version control | Git / GitHub |
+
+The initial implementation uses TensorFlow CPU. GPU acceleration is a separate investigation and is not assumed by the current implementation.
+
+## Implemented Work
+
+### M2 — Neural-Network Approximation of Black–Scholes Call Prices
+
+**Status: Complete**
+
+The first pricing experiment investigates whether a feed-forward neural network can accurately approximate the analytical Black–Scholes European call-option pricing function.
+
+The analytical reference is:
+
+\[
+C=S N(d_1)-K e^{-rT}N(d_2),
+\]
+
+where
+
+\[
+d_1=
+\frac{\ln(S/K)+(r+\frac{1}{2}\sigma^2)T}
+{\sigma\sqrt{T}},
+\qquad
+d_2=d_1-\sigma\sqrt{T}.
+\]
+
+Here:
+
+- \(S\): underlying asset price
+- \(K\): strike price
+- \(T\): time to maturity
+- \(r\): continuously compounded risk-free interest rate
+- \(\sigma\): volatility
+- \(N(\cdot)\): standard normal cumulative distribution function
+
+#### Synthetic dataset
+
+The training dataset is generated from the analytical pricing formula.
+
+The four input features are:
+
+1. Log-moneyness: \(\log(S/K)\), sampled from \([-1,1]\).
+2. Time to maturity: \(T\), sampled from \([0.05,5]\) years.
+3. Risk-free interest rate: \(r\), sampled from \([-0.01,0.10]\).
+4. Volatility: \(\sigma\), sampled from \([0.05,0.80]\).
+
+The target is the normalized call price:
+
+\[
+y=\frac{C}{K}.
+\]
+
+The dataset generator supports reproducible experiments through explicit random seeds.
+
+#### Neural-network architecture
+
+The initial feed-forward network uses:
+
+\[
+4\rightarrow64\rightarrow64\rightarrow32\rightarrow1.
+\]
+
+It consists of:
+
+- Four input features.
+- Three fully connected hidden layers.
+- ReLU hidden-layer activations.
+- A sigmoid output activation.
+- Adam optimization.
+- Mean squared error as the training loss.
+
+The network predicts a bounded fraction rather than directly predicting the option price.
+
+#### Incorporating no-arbitrage constraints
+
+A key experiment compares an unconstrained neural network with a model that incorporates theoretical Black–Scholes price bounds.
+
+For a European call:
+
+\[
+L=\max(S-Ke^{-rT},0),
+\qquad
+U=S.
+\]
+
+The training target is transformed into:
+
+\[
+z=\frac{C-L}{U-L}.
+\]
+
+The neural network predicts:
+
+\[
+\hat z=\operatorname{sigmoid}(f_\theta(X)).
+\]
+
+The predicted option price is reconstructed as:
+
+\[
+\hat C=L+(U-L)\hat z.
+\]
+
+This construction enforces:
+
+\[
+L\leq\hat C\leq U.
+\]
+
+The experiment demonstrates the value of incorporating financial structure directly into the model rather than relying exclusively on unconstrained statistical approximation.
+
+#### Training and evaluation
+
+The training pipeline includes:
+
+- Training, validation, and test datasets.
+- Feature standardization fitted exclusively on training data.
+- Early stopping with restoration of the best validation weights.
+- Mean squared error, root mean squared error, and mean absolute error.
+- Maximum absolute prediction error.
+- No-arbitrage bound-violation diagnostics.
+- Error analysis by moneyness.
+
+The evaluation also compares predictions with analytical Black–Scholes prices.
+
+#### Results
+
+The constrained model was trained using 100,000 synthetic observations.
+
+Test-set results:
+
+| Metric | Constrained model |
+|---|---:|
+| Test observations | 15,000 |
+| MSE | 0.0000008359 |
+| RMSE | 0.0009143 |
+| MAE | 0.0005841 |
+| Maximum absolute error | 0.0101495 |
+| Negative predictions | 0 |
+| Lower-bound violations | 0 |
+| Upper-bound violations | 0 |
+
+All price predictions respect the imposed no-arbitrage bounds.
+
+Compared with the unconstrained baseline, the constrained model achieved approximately:
+
+- 93.5% lower MSE.
+- 74.5% lower RMSE.
+- 79.3% lower MAE.
+- 50.9% lower maximum absolute error.
+
+These results demonstrate that incorporating financial constraints can substantially improve neural-network pricing accuracy.
+
+#### Diagnostic visualizations
+
+The experiment generates:
+
+- Training and validation loss curves.
+- Predicted versus analytical Black–Scholes prices.
+- Prediction errors versus log-moneyness.
+- Prediction errors versus time to maturity.
+- Absolute prediction-error distribution.
+- Ten worst individual predictions, including a CSV report.
+
+Generated figures are stored in:
+
+```text
+reports/figures/
+```
+
+These generated outputs are excluded from version control.
+
+---
+
+## Project Structure
+
+```text
+deep-learning-quant-finance/
+│
+├── data/
+│   └── .gitkeep
+│
+├── examples/
+│   └── visualize_black_scholes.py
+│
+├── models/
+│   └── .gitkeep
+│
+├── reports/
+│   └── figures/                 # Generated diagnostic plots
+│
+├── src/
+│   └── quant_finance/
+│       ├── __init__.py
+│       ├── black_scholes.py
+│       ├── data_generation.py
+│       ├── evaluation.py
+│       ├── models.py
+│       ├── training.py
+│       └── visualization.py
+│
+├── tests/
+│   ├── test_black_scholes.py
+│   ├── test_data_generation.py
+│   ├── test_environment.py
+│   ├── test_evaluation.py
+│   ├── test_models.py
+│   ├── test_training.py
+│   └── test_visualization.py
+│
+├── .gitignore
+├── pyproject.toml
+└── README.md
+```
+
+## Installation
+
+The project uses a Python virtual environment.
+
+Clone the repository:
+
+```bash
+git clone https://github.com/kovacsz-phys/deep-learning-quant-finance.git
+
+cd deep-learning-quant-finance
+```
+
+Create and activate a virtual environment:
+
+```bash
+python3 -m venv .venv
+
+source .venv/bin/activate
+```
+
+Upgrade pip and install the project:
+
+```bash
+python -m pip install --upgrade pip
+
+python -m pip install -e ".[dev]"
+```
+
+## Running the Tests
+
+Run the complete test suite:
+
+```bash
+pytest -v
+```
+
+Validate patch formatting:
+
+```bash
+git diff --check
+```
+
+The initial completed Black–Scholes milestone contains **65 passing tests**.
+
+## Running the Black–Scholes Experiment
+
+Activate the virtual environment and run:
+
+```bash
+python examples/visualize_black_scholes.py
+```
+
+The experiment trains the constrained model, evaluates its performance, and generates diagnostic visualizations and a worst-predictions report.
+
+## Development Roadmap
+
+The project is being developed incrementally through independently testable milestones.
+
+| Milestone | Subject | Status |
+|---|---|---|
+| M1 | Development environment and computational setup | Complete |
+| M2 | Neural-network approximation of Black–Scholes option prices | Complete |
+| M3 | Neural-network approximation of Heston stochastic-volatility prices | Planned |
+| M4 | Volatility-surface modelling and comparison with conventional approaches | Planned |
+| M5 | Deep learning for financial time-series modelling | Planned |
+| Later milestones | Model deployment, inference optimization, and integration with quantitative-finance software | Planned |
+
+Future work will investigate different neural-network architectures, model generalization, financial constraints, numerical accuracy, and computational performance.
+
+## Research and Engineering Principles
+
+The project follows several principles:
+
+1. **Mathematical consistency:** neural-network outputs should respect relevant financial theory and pricing constraints.
+2. **Numerical validation:** machine-learning predictions should be compared against analytical or numerical reference solutions.
+3. **Reproducibility:** experiments should use controlled random seeds and documented configurations.
+4. **Software quality:** reusable components should be modular, tested, and documented.
+5. **Performance measurement:** computational improvements should be established through benchmarks rather than assumptions.
+6. **Incremental development:** each milestone should be validated before moving to the next.
+
+## License
+
+No license has been assigned yet.

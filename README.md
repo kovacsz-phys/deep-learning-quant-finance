@@ -277,6 +277,82 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
+
+### M3 — Neural-Network Approximation of Heston Prices
+
+**Status: In progress**
+
+The objective of M3 is to develop a neural network that approximates European option prices under the Heston stochastic-volatility model. The analytical Heston implementation in the separate `quant-finance` C++ project serves as the reference pricing engine.
+
+#### M3.1 — C++ Reference Engine Inspection
+
+**Status: Complete**
+
+The existing C++ implementation was inspected and selected as the deterministic reference for generating Heston option prices.
+
+The model parameters are:
+
+- \(v_0\): initial variance
+- \(\kappa\): variance mean-reversion rate
+- \(\theta\): long-run variance
+- \(\xi\): volatility of variance
+- \(\rho\): correlation between the asset and variance Brownian motions
+
+The analytical engine uses characteristic-function-based Fourier integration. Its Monte Carlo implementation is available for independent numerical cross-checks.
+
+#### M3.2 — Python/C++ Integration
+
+**Status: Complete**
+
+The analytical Heston pricing engine is exposed to Python through `pybind11`.
+
+The integration consists of:
+
+- `cpp/heston_bindings.cpp`: Python bindings.
+- `setup.py`: setuptools extension configuration.
+- `src/quant_finance/heston.py`: Python-facing API.
+- `tests/test_heston.py`: automated integration and pricing tests.
+
+The Python API is illustrated by the following example:
+
+    from quant_finance import HestonParameters, heston_call, heston_put
+
+    parameters = HestonParameters(
+        initial_variance=0.04,
+        mean_reversion_rate=2.0,
+        long_run_variance=0.04,
+        volatility_of_variance=0.30,
+        correlation=-0.70,
+    )
+
+    call = heston_call(100.0, 100.0, 0.05, 0.02, 1.0, parameters)
+    put = heston_put(100.0, 100.0, 0.05, 0.02, 1.0, parameters)
+
+The extension is compiled against the existing C++ project. By default, the build expects that project at `~/projects/quant-finance`. An alternative location can be supplied through the `QUANT_FINANCE_CPP_DIR` environment variable.
+
+The build requirements include `pybind11`, declared in the project's build-system dependencies.
+
+Reference prices:
+
+| Quantity | Reference value |
+|---|---:|
+| European call | 9.0595068947 |
+| European put | 6.1625820141 |
+| Put-call parity residual | 0.0 |
+
+The 15 Heston-specific tests cover reference prices, put-call parity, invalid inputs, parameter validation, the zero-volatility-of-variance special case, and integration settings.
+
+#### Remaining M3 Work
+
+- M3.3 — Heston dataset design and sampling strategy.
+- M3.4 — Synthetic dataset generation using the C++ reference engine.
+- M3.5 — Neural-network architecture.
+- M3.6 — Model training and hyperparameter experiments.
+- M3.7 — Evaluation, financial constraints, and generalization.
+- M3.8 — Visualization and error analysis.
+- M3.9 — Inference performance benchmarking.
+- M3.10 — Documentation, final testing, and milestone completion.
+
 ## Running the Tests
 
 Run the complete test suite:
@@ -291,7 +367,7 @@ Validate patch formatting:
 git diff --check
 ```
 
-The initial completed Black–Scholes milestone contains **65 passing tests**.
+The original M2 Black–Scholes milestone was validated with 65 passing tests. Following the Heston integration, the combined project test suite contains 80 passing tests, including 15 Heston-specific tests.
 
 ## Running the Black–Scholes Experiment
 
@@ -311,7 +387,7 @@ The project is being developed incrementally through independently testable mile
 |---|---|---|
 | M1 | Development environment and computational setup | Complete |
 | M2 | Neural-network approximation of Black–Scholes option prices | Complete |
-| M3 | Neural-network approximation of Heston stochastic-volatility prices | Planned |
+| M3 | Neural-network approximation of Heston stochastic-volatility prices | In progress (M3.1–M3.2 complete) |
 | M4 | Volatility-surface modelling and comparison with conventional approaches | Planned |
 | M5 | Deep learning for financial time-series modelling | Planned |
 | Later milestones | Model deployment, inference optimization, and integration with quantitative-finance software | Planned |

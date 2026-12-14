@@ -32,3 +32,4 @@ data/
 # Test and generated reports
 .pytest_cache/
 reports/figures/
+src/quant_finance/_heston_cpp*.so

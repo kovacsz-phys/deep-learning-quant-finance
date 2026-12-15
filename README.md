@@ -408,3 +408,80 @@ The project follows several principles:
 ## License
 
 No license has been assigned yet.
+
+## M3.3 — Heston Dataset Design and Sampling Strategy
+
+M3.3 implements the sampling and preprocessing infrastructure for training
+neural networks to approximate Heston stochastic-volatility option prices.
+
+### Input features
+
+The model uses nine input features:
+
+| Feature | Lower bound | Upper bound | Sampling |
+|---|---:|---:|---|
+| Log-moneyness, log(S/K) | -0.30 | 0.30 | Linear |
+| Maturity, T | 0.05 | 5.00 | Logarithmic |
+| Risk-free rate, r | -0.01 | 0.10 | Linear |
+| Dividend yield, q | 0.00 | 0.08 | Linear |
+| Initial variance, v0 | 0.005 | 0.16 | Logarithmic |
+| Mean-reversion rate, kappa | 0.30 | 5.00 | Logarithmic |
+| Long-run variance, theta | 0.005 | 0.16 | Logarithmic |
+| Volatility of variance, xi | 0.05 | 1.00 | Logarithmic |
+| Correlation, rho | -0.95 | 0.95 | Linear |
+
+Positive parameters with wide dynamic ranges are sampled in logarithmic
+coordinates. All features can subsequently be normalized to [-1, 1].
+
+### Sampling methodology
+
+The implementation uses scrambled Sobol low-discrepancy sequences from
+`scipy.stats.qmc`. Independent scramble seeds are used for the training,
+validation, and test datasets to ensure reproducibility while avoiding
+reuse of the same sequence.
+
+The planned dataset contains:
+
+| Split | Samples |
+|---|---:|
+| Training | 65,536 |
+| Validation | 8,192 |
+| Test | 8,192 |
+| Total | 81,920 |
+
+All sample counts are powers of two, allowing the use of Sobol's
+`random_base2()` method.
+
+### Feller condition
+
+The Feller condition,
+
+\[
+2\kappa\theta \geq \xi^2,
+\]
+
+is evaluated for every sample. It is used as a diagnostic rather than
+a filtering criterion. Both Feller-satisfying and Feller-violating
+parameter combinations are retained.
+
+For the initial full-size sampling experiment, approximately 55.45%
+of training samples satisfy the condition and 44.55% violate it.
+Validation and test proportions are consistent with the training set.
+
+### Implementation
+
+- `src/quant_finance/heston_dataset.py`
+- `tests/test_heston_dataset.py`
+
+The implementation provides reproducible sampling, configurable parameter
+bounds, feature normalization and inverse normalization, independent
+dataset splits, and Feller-condition diagnostics.
+
+The dataset input design is complete. Reference Heston option prices
+will be generated in the next milestone, M3.4, using the C++ pricing engine.
+
+### Validation
+
+M3.3-specific tests: 34 passed.
+
+Complete project test suite: 114 passed.

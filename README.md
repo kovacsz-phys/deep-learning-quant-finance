@@ -342,73 +342,6 @@ Reference prices:
 
 The 15 Heston-specific tests cover reference prices, put-call parity, invalid inputs, parameter validation, the zero-volatility-of-variance special case, and integration settings.
 
-#### Remaining M3 Work
-
-- M3.3 — Heston dataset design and sampling strategy.
-- M3.4 — Synthetic dataset generation using the C++ reference engine.
-- M3.5 — Neural-network architecture.
-- M3.6 — Model training and hyperparameter experiments.
-- M3.7 — Evaluation, financial constraints, and generalization.
-- M3.8 — Visualization and error analysis.
-- M3.9 — Inference performance benchmarking.
-- M3.10 — Documentation, final testing, and milestone completion.
-
-## Running the Tests
-
-Run the complete test suite:
-
-```bash
-pytest -v
-```
-
-Validate patch formatting:
-
-```bash
-git diff --check
-```
-
-The original M2 Black–Scholes milestone was validated with 65 passing tests. Following the Heston integration, the combined project test suite contains 80 passing tests, including 15 Heston-specific tests.
-
-## Running the Black–Scholes Experiment
-
-Activate the virtual environment and run:
-
-```bash
-python examples/visualize_black_scholes.py
-```
-
-The experiment trains the constrained model, evaluates its performance, and generates diagnostic visualizations and a worst-predictions report.
-
-## Development Roadmap
-
-The project is being developed incrementally through independently testable milestones.
-
-| Milestone | Subject | Status |
-|---|---|---|
-| M1 | Development environment and computational setup | Complete |
-| M2 | Neural-network approximation of Black–Scholes option prices | Complete |
-| M3 | Neural-network approximation of Heston stochastic-volatility prices | In progress (M3.1–M3.2 complete) |
-| M4 | Volatility-surface modelling and comparison with conventional approaches | Planned |
-| M5 | Deep learning for financial time-series modelling | Planned |
-| Later milestones | Model deployment, inference optimization, and integration with quantitative-finance software | Planned |
-
-Future work will investigate different neural-network architectures, model generalization, financial constraints, numerical accuracy, and computational performance.
-
-## Research and Engineering Principles
-
-The project follows several principles:
-
-1. **Mathematical consistency:** neural-network outputs should respect relevant financial theory and pricing constraints.
-2. **Numerical validation:** machine-learning predictions should be compared against analytical or numerical reference solutions.
-3. **Reproducibility:** experiments should use controlled random seeds and documented configurations.
-4. **Software quality:** reusable components should be modular, tested, and documented.
-5. **Performance measurement:** computational improvements should be established through benchmarks rather than assumptions.
-6. **Incremental development:** each milestone should be validated before moving to the next.
-
-## License
-
-No license has been assigned yet.
-
 ## M3.3 — Heston Dataset Design and Sampling Strategy
 
 M3.3 implements the sampling and preprocessing infrastructure for training
@@ -477,11 +410,223 @@ The implementation provides reproducible sampling, configurable parameter
 bounds, feature normalization and inverse normalization, independent
 dataset splits, and Feller-condition diagnostics.
 
-The dataset input design is complete. Reference Heston option prices
-will be generated in the next milestone, M3.4, using the C++ pricing engine.
+The dataset input design is complete. Reference prices are generated in M3.4
+using the C++ pricing engine.
 
 ### Validation
 
 M3.3-specific tests: 34 passed.
 
-Complete project test suite: 114 passed.
+M3.3 was validated as part of the complete project test suite.
+
+## M3.4 — Heston Reference-Price Dataset Generation
+
+**Status: Complete**
+
+M3.4 generates a reproducible synthetic dataset of normalized European
+Heston call prices using the C++ reference pricing engine.
+
+### Reference pricing configuration
+
+The default configuration uses:
+
+| Setting | Value |
+|---|---:|
+| Integration steps | 320,000 |
+| Integration upper limit | 4,000 |
+| Chunk size | 256 |
+| Random seed | 12,345 |
+| Strike normalization | K = 1 |
+
+The complete dataset contains 81,920 samples:
+
+| Split | Samples |
+|---|---:|
+| Training | 65,536 |
+| Validation | 8,192 |
+| Test | 8,192 |
+| Total | 81,920 |
+
+The nine input features follow the M3.3 feature definition. The target is
+the normalized call price, C/K.
+
+### Resumable generation
+
+The generator processes samples in chunks and stores checkpoints
+individually. Existing checkpoints are reused only after validating their
+configuration fingerprint, input features, price-array shape, and
+no-arbitrage bounds.
+
+Writes use temporary files and atomic replacement to reduce the risk of
+partially written datasets or checkpoints.
+
+### Implementation
+
+- `src/quant_finance/heston_price_dataset.py`
+- `tests/test_heston_price_dataset.py`
+- `tests/test_heston_batch.py`
+
+The generator writes the reference dataset and metadata to:
+
+- `data/heston_reference.npz`
+- `data/heston_reference.json`
+
+Intermediate checkpoints are stored in
+`data/heston_reference_chunks/`. Generated data and checkpoints are excluded
+from version control.
+
+### Numerical validation
+
+The reference-pricing configuration was checked using grid-refinement
+experiments. A separate full-dataset integrity check verified deterministic
+input reconstruction, finite prices, broad European-call price bounds,
+metadata consistency, and checkpoint completeness.
+
+The full dataset contains 81,920 successfully generated reference prices.
+
+The dataset-generation tests cover deterministic generation, checkpoint
+reuse, configuration mismatches, corrupted checkpoints, invalid prices,
+and invalid settings.
+
+## M3.5 — Heston Neural-Network Architecture
+
+**Status: Complete**
+
+M3.5 introduces a configurable feed-forward neural network for approximating
+the normalized European call prices generated in M3.4.
+
+### Input and output
+
+The model accepts nine normalized input features in the order defined by
+`quant_finance.heston_dataset.FEATURE_NAMES`:
+
+1. Log-moneyness, log(S/K)
+2. Maturity, T
+3. Risk-free rate, r
+4. Dividend yield, q
+5. Initial variance, v0
+6. Mean-reversion rate, kappa
+7. Long-run variance, theta
+8. Volatility of variance, xi
+9. Correlation, rho
+
+The network predicts the normalized call price:
+
+\[
+\widehat{y}=\widehat{C/K}.
+\]
+
+### Default architecture
+
+The default multilayer perceptron is:
+
+| Layer | Neurons | Activation |
+|---|---:|---|
+| Input | 9 | — |
+| Hidden 1 | 128 | ReLU |
+| Hidden 2 | 128 | ReLU |
+| Hidden 3 | 64 | ReLU |
+| Output | 1 | Softplus |
+
+The Softplus output activation,
+
+\[
+\operatorname{softplus}(x)=\ln(1+e^x),
+\]
+
+ensures nonnegative predictions. Unlike a sigmoid output, it does not
+impose an artificial upper bound of one. This matters because the
+normalized call-price upper bound depends on log-moneyness, dividend yield,
+and maturity.
+
+### Optimization and reproducibility
+
+The model is compiled with:
+
+- Optimizer: Adam
+- Loss: Mean squared error (MSE)
+- Metric: Mean absolute error (MAE)
+
+The factory function supports configurable hidden-layer widths, learning
+rate, and random initialization seed. Explicit seeded Glorot-uniform
+initializers make the initial weights reproducible for a given configuration.
+
+### Implementation and validation
+
+- `src/quant_finance/models.py`: `create_heston_model()`
+- `tests/test_heston_model.py`
+
+The architecture tests verify input and output dimensions, layer widths,
+activation functions, compilation, nonnegative finite predictions,
+configurability, reproducible initialization, and invalid-argument handling.
+
+M3.5-specific tests: 22 passed.
+
+The complete project test suite: 156 passed.
+
+Training and hyperparameter optimization are intentionally deferred to M3.6.
+
+
+#### Remaining M3 Work
+
+- M3.6 — Model training and hyperparameter experiments.
+- M3.7 — Evaluation, financial constraints, and generalization.
+- M3.8 — Visualization and error analysis.
+- M3.9 — Inference performance benchmarking.
+- M3.10 — Documentation, final testing, and milestone completion.
+
+## Running the Tests
+
+Run the complete test suite:
+
+```bash
+pytest -v
+```
+
+Validate patch formatting:
+
+```bash
+git diff --check
+```
+
+The complete project test suite currently contains 156 passing tests, covering the Black–Scholes implementation, Heston pricing integration, dataset generation, and neural-network architecture.
+
+## Running the Black–Scholes Experiment
+
+Activate the virtual environment and run:
+
+```bash
+python examples/visualize_black_scholes.py
+```
+
+The experiment trains the constrained model, evaluates its performance, and generates diagnostic visualizations and a worst-predictions report.
+
+## Development Roadmap
+
+The project is being developed incrementally through independently testable milestones.
+
+| Milestone | Subject | Status |
+|---|---|---|
+| M1 | Development environment and computational setup | Complete |
+| M2 | Neural-network approximation of Black–Scholes option prices | Complete |
+| M3 | Neural-network approximation of Heston stochastic-volatility prices | In progress (M3.1–M3.5 complete) |
+| M4 | Volatility-surface modelling and comparison with conventional approaches | Planned |
+| M5 | Deep learning for financial time-series modelling | Planned |
+| Later milestones | Model deployment, inference optimization, and integration with quantitative-finance software | Planned |
+
+Future work will investigate different neural-network architectures, model generalization, financial constraints, numerical accuracy, and computational performance.
+
+## Research and Engineering Principles
+
+The project follows several principles:
+
+1. **Mathematical consistency:** neural-network outputs should respect relevant financial theory and pricing constraints.
+2. **Numerical validation:** machine-learning predictions should be compared against analytical or numerical reference solutions.
+3. **Reproducibility:** experiments should use controlled random seeds and documented configurations.
+4. **Software quality:** reusable components should be modular, tested, and documented.
+5. **Performance measurement:** computational improvements should be established through benchmarks rather than assumptions.
+6. **Incremental development:** each milestone should be validated before moving to the next.
+
+## License
+
+No license has been assigned yet.

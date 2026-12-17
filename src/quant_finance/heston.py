@@ -2,20 +2,15 @@
 
 from dataclasses import dataclass
 
+import numpy as np
+from numpy.typing import NDArray
+
 from quant_finance import _heston_cpp
 
 
 @dataclass(frozen=True)
 class HestonParameters:
-    """Parameters of the Heston stochastic-volatility model.
-
-    Attributes:
-        initial_variance: Initial instantaneous variance (v0).
-        mean_reversion_rate: Variance mean-reversion speed (kappa).
-        long_run_variance: Long-run variance level (theta).
-        volatility_of_variance: Volatility of variance (xi).
-        correlation: Correlation between asset and variance Brownian motions.
-    """
+    """Parameters of the Heston stochastic-volatility model."""
 
     initial_variance: float
     mean_reversion_rate: float
@@ -87,4 +82,40 @@ def heston_put(
             integration_steps,
             integration_upper,
         )
+    )
+
+
+def heston_call_batch(
+    features: NDArray[np.float64],
+    integration_steps: int = 10_000,
+    integration_upper: float = 200.0,
+) -> NDArray[np.float64]:
+    """Price a batch of Heston calls from an (N, 9) physical input matrix.
+
+    Columns:
+        log(S/K), T, r, q, v0, kappa, theta, xi, rho.
+
+    The strike is set to one, so returned prices are normalized call
+    prices C/K.
+    """
+    array = np.asarray(features, dtype=np.float64)
+
+    if array.ndim != 2 or array.shape[1] != 9:
+        raise ValueError("Features must have shape (n_samples, 9).")
+
+    if array.shape[0] == 0:
+        raise ValueError("Feature matrix must contain at least one sample.")
+
+    if not np.all(np.isfinite(array)):
+        raise ValueError("Features must contain only finite values.")
+
+    array = np.ascontiguousarray(array)
+
+    return np.asarray(
+        _heston_cpp.heston_call_batch(
+            array,
+            integration_steps,
+            integration_upper,
+        ),
+        dtype=np.float64,
     )

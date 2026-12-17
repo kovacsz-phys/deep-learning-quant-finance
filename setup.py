@@ -35,7 +35,8 @@ extension = Pybind11Extension(
     ],
     include_dirs=[str(include_directory)],
     cxx_std=20,
-    extra_compile_args=["-O2"],
+    extra_compile_args=["-O2", "-fopenmp"],
+    extra_link_args=["-fopenmp"],
 )
 
 setup(
